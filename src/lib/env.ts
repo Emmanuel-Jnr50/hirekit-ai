@@ -18,6 +18,19 @@ export function getAppUrl(): string {
 }
 
 /**
+ * Redirects after OAuth/email confirmation should return to the domain the user
+ * is actually on (production, preview, or localhost), not a build-time env value
+ * that may be stale after a domain change.
+ */
+export function getRedirectOrigin(request: Request): string {
+  try {
+    return new URL(request.url).origin;
+  } catch {
+    return getAppUrl();
+  }
+}
+
+/**
  * Only allow same-origin relative paths as post-login destinations.
  * Prevents an open redirect from the `?next=` query parameter.
  */

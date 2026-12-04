@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { recordSignupIfNew } from '@/lib/auth/record-signup';
-import { getAppUrl, safeNextPath } from '@/lib/env';
+import { getRedirectOrigin, safeNextPath } from '@/lib/env';
 import { createClient } from '@/lib/supabase/server';
 
 /** OAuth (Google) code exchange. */
@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get('code');
   const next = safeNextPath(searchParams.get('next'));
-  const origin = getAppUrl();
+  const origin = getRedirectOrigin(request);
 
   if (code) {
     const supabase = await createClient();
