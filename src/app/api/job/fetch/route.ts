@@ -3,6 +3,8 @@ import { fetchJobDescriptionFromUrl, JobFetchError } from '@/lib/job/fetch-job';
 import { createClient } from '@/lib/supabase/server';
 
 export const runtime = 'nodejs';
+// Link readers and fallbacks can take a while on blocked job boards.
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const supabase = await createClient();

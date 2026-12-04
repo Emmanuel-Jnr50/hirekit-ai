@@ -7,6 +7,8 @@ import { parseCVTextToStructuredData } from '@/lib/cv/parse';
 import { createAdminClient, createClient } from '@/lib/supabase/server';
 
 export const runtime = 'nodejs';
+// Parsing + an AI call can exceed Vercel's short default timeout.
+export const maxDuration = 60;
 
 const MAX_UPLOADS_PER_HOUR = 10;
 

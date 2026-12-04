@@ -9,6 +9,8 @@ import { createAdminClient, createClient } from '@/lib/supabase/server';
 import type { Json, ParsedCV } from '@/types/database';
 
 export const runtime = 'nodejs';
+// AI generation can take ~30-60s; Vercel defaults are lower on some plans.
+export const maxDuration = 60;
 
 const BodySchema = z
   .object({
