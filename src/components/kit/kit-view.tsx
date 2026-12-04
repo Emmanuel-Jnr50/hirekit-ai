@@ -2,7 +2,7 @@
 
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Check, Copy, Eye, Highlighter, Pencil, Save } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Download, Eye, Highlighter, Pencil, Save } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import type { Kit, KitResult } from '@/types/database';
@@ -43,6 +43,7 @@ function asResult(value: unknown): KitResult | null {
               : [],
           }))
           .filter((q) => q.question.trim().length > 0)
+          .slice(0, 5)
       : [],
   };
 }
@@ -100,27 +101,10 @@ function splitByNeedles(
   return parts;
 }
 
-function gapSectionNeedles(text: string) {
-  const needles: Array<{ term: string; reason?: string }> = [];
-  let inGaps = false;
-
-  for (const line of text.split('\n')) {
-    const plain = line.replace(/^#{1,6}\s*/, '').trim();
-    if (/^(gaps? to address|areas? to address|missing skills?|skill gaps?)\b/i.test(plain)) {
-      inGaps = true;
-      continue;
-    }
-    if (!inGaps) continue;
-    if (/^#{1,6}\s/.test(line)) break;
-    const item = line.replace(/^\s*[-*•]\s*/, '').trim();
-    if (item) needles.push({ term: item, reason: 'Listed as a gap for this role' });
-  }
-
-  return needles;
-}
+const GENERIC_GAP_LABEL =
+  /^(?:job )?(?:roles?|experience|education|skill(?:s| level)?|projects?|qualifications?|summary|profile|background)$/i;
 
 function buildNeedles(
-  text: string,
   highlights: Array<{ text: string; reason?: string }>,
   skills: string[],
 ): Array<{ term: string; reason?: string }> {
@@ -129,10 +113,14 @@ function buildNeedles(
     ? highlights.map((item) => ({ term: item.text.trim(), reason: item.reason }))
     : skills.map((skill) => ({ term: skill.trim() }));
 
-  needles.push(...gapSectionNeedles(text));
-
   return needles
-    .filter((item) => item.term.length > 1)
+    .filter(
+      (item) =>
+        item.term.length > 1 &&
+        !GENERIC_GAP_LABEL.test(item.term) &&
+        item.term.split(/\s+/).filter(Boolean).length <= 12 &&
+        item.term.length <= 120,
+    )
     .sort((a, b) => b.term.length - a.term.length)
     .filter((item, index, all) => {
       const key = item.term.toLowerCase();
@@ -151,6 +139,105 @@ function cleanMarkdown(text: string) {
   return stripEmphasis(text)
     .replace(/^#{1,6}\s*/gm, '')
     .replace(/^\s*[-*]\s+/gm, '• ');
+}
+
+const GAP_SECTION_START =
+  /^(?:#{1,6}\s+|[-*•]\s*)?(?:\*\*?|__?)?\s*(?:gaps? to address|areas? to address|missing skills?|skill gaps?)\b/i;
+
+/**
+ * Removes the "Gaps to address" note for exported files only. The preview keeps
+ * it so the candidate can still see the honest gaps in the app.
+ */
+function stripGapSection(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const kept: string[] = [];
+  let mode: 'none' | 'inline' | 'list' = 'none';
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+
+    if (mode === 'none') {
+      const match = trimmed.match(GAP_SECTION_START);
+      if (!match) {
+        kept.push(line);
+        continue;
+      }
+      const rest = trimmed
+        .slice(match[0].length)
+        .replace(/^[\s:–—-]+/, '')
+        .replace(/[\s*_]+$/, '')
+        .trim();
+      // A label alone starts a list; a label with text is a one-line note.
+      mode = rest ? 'inline' : 'list';
+      continue;
+    }
+
+    if (!trimmed) {
+      // Blank line ends a one-line note; inside a list, keep skipping blanks.
+      if (mode === 'inline') mode = 'none';
+      continue;
+    }
+
+    if (/^#{1,6}\s/.test(trimmed)) {
+      mode = 'none';
+      kept.push(line);
+      continue;
+    }
+
+    if (mode === 'list' && /^\s*[-*•]\s+/.test(line)) continue;
+
+    // First non-list line after the gap block belongs to the next section.
+    mode = 'none';
+    kept.push(line);
+  }
+
+  return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** Markdown → clean, ATS-friendly plain text for downloaded files. */
+function toPlainText(text: string): string {
+  return stripGapSection(stripLegacyMarkers(text))
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/^\s*[-*•]\s+/gm, '- ')
+    .trim();
+}
+
+function tabAsText(tab: Tab, result: KitResult): string {
+  if (tab === 'cv') return result.tailored_cv;
+  if (tab === 'cover') return result.cover_letter;
+  if (tab === 'match') {
+    return `Match score: ${result.match_score}/100\n\nMatched:\n${result.matched_skills.map((s) => `- ${s}`).join('\n')}\n\nMissing:\n${result.missing_skills.map((s) => `- ${s}`).join('\n')}`;
+  }
+  return result.interview_questions
+    .map((q, i) => {
+      const answer = q.answer?.trim() || q.outline.map((o) => `- ${o}`).join('\n');
+      const points =
+        q.answer?.trim() && q.outline.length
+          ? `\n\nKey points:\n${q.outline.map((o) => `- ${o}`).join('\n')}`
+          : '';
+      return `${i + 1}. ${q.question}\n${answer}${points}`;
+    })
+    .join('\n\n');
+}
+
+function downloadFileName(tab: Tab, title: string): string {
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+  const suffix =
+    tab === 'cv'
+      ? 'cv'
+      : tab === 'cover'
+        ? 'cover-letter'
+        : tab === 'match'
+          ? 'match-score'
+          : 'interview-prep';
+  return `${slug || 'hirekit'}-${suffix}.txt`;
 }
 
 function renderEmphasis(text: string, keyPrefix: string): ReactNode[] {
@@ -356,13 +443,8 @@ export function KitView({ kit }: { kit: Kit }) {
   const [editingCv, setEditingCv] = useState(false);
 
   const cvNeedles = useMemo(
-    () =>
-      buildNeedles(
-        result?.tailored_cv ?? '',
-        result?.cv_highlights ?? [],
-        result?.missing_skills ?? [],
-      ),
-    [result?.tailored_cv, result?.cv_highlights, result?.missing_skills],
+    () => buildNeedles(result?.cv_highlights ?? [], result?.missing_skills ?? []),
+    [result?.cv_highlights, result?.missing_skills],
   );
 
   const cvBlocks = useMemo(() => parseCvDocument(result?.tailored_cv ?? ''), [result?.tailored_cv]);
@@ -377,26 +459,23 @@ export function KitView({ kit }: { kit: Kit }) {
   }
 
   async function copyCurrent() {
-    const text =
-      tab === 'cv'
-        ? result.tailored_cv
-        : tab === 'cover'
-          ? result.cover_letter
-          : tab === 'match'
-            ? `Match score: ${result.match_score}/100\n\nMatched:\n${result.matched_skills.map((s) => `- ${s}`).join('\n')}\n\nMissing:\n${result.missing_skills.map((s) => `- ${s}`).join('\n')}`
-            : result.interview_questions
-                .map((q, i) => {
-                  const answer = q.answer?.trim() || q.outline.map((o) => `- ${o}`).join('\n');
-                  const points =
-                    q.answer?.trim() && q.outline.length
-                      ? `\n\nKey points:\n${q.outline.map((o) => `- ${o}`).join('\n')}`
-                      : '';
-                  return `${i + 1}. ${q.question}\n${answer}${points}`;
-                })
-                .join('\n\n');
-    await navigator.clipboard.writeText(text);
+    await navigator.clipboard.writeText(tabAsText(tab, result));
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
+  }
+
+  function downloadCurrent() {
+    // The gap note stays visible in the app but is omitted from the export.
+    const text = toPlainText(tabAsText(tab, result));
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = downloadFileName(tab, kit.title);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   }
 
   async function save() {
@@ -455,12 +534,20 @@ export function KitView({ kit }: { kit: Kit }) {
             </span>
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={copyCurrent} type="button" className="flex-1 sm:flex-none">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+          <Button variant="outline" onClick={copyCurrent} type="button" className="sm:flex-none">
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-            {copied ? 'Copied' : 'Copy tab'}
+            {copied ? 'Copied' : 'Copy'}
           </Button>
-          <Button onClick={save} loading={saving} type="button" className="flex-1 sm:flex-none">
+          <Button variant="outline" onClick={downloadCurrent} type="button" className="sm:flex-none">
+            <Download className="h-4 w-4" /> Download
+          </Button>
+          <Button
+            onClick={save}
+            loading={saving}
+            type="button"
+            className="col-span-2 sm:col-span-1 sm:flex-none"
+          >
             <Save className="h-4 w-4" /> {saved ? 'Saved' : 'Save edits'}
           </Button>
         </div>

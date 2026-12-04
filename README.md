@@ -10,7 +10,7 @@ AI job-application kit: tailored CV, cover letter, match score and interview pre
 
 - [x] **Stage 1 — Auth + foundation:** project scaffold, DB schema, email + Google auth, protected dashboard, PostHog signup event, rate-limit helper.
 - [x] **Stage 2 — CV parsing:** PDF/DOCX upload to Supabase Storage (`cvs`), server-side text extraction, AI parse to structured JSON (Anthropic or Gemini), `cv_uploaded` event.
-- [x] **Stage 3 — Generation:** Jina Reader job fetch with paste fallback, AI generation in 4 tabs, match score, 10 interview Q&As, per-user rate limiting.
+- [x] **Stage 3 — Generation:** Jina Reader job fetch with paste fallback, AI generation in 4 tabs, match score, 5 interview Q&As, per-user rate limiting.
 - [ ] **Stage 4 — Paywall:** 1 free blurred kit + watermarked export, plan gates, upgrade screen.
 - [ ] **Stage 5 — Payments:** Paystack (NG) + Lemon Squeezy (international), signed webhooks, plan/credit updates.
 - [ ] **Stage 6 — Export:** editable results, PDF + DOCX download.
@@ -120,10 +120,11 @@ Prereqs: Stage 1/2 working and an AI key configured (`AI_PROVIDER` + Anthropic/G
 - [ ] Paste a LinkedIn search page or an unfetchable link → clear error and automatic switch to “Paste description”.
 - [ ] Indeed/Glassdoor/Workday links → clear paste fallback (or work when `FIRECRAWL_API_KEY` / `SCRAPER_API_KEY` is set).
 - [ ] Paste a job description directly → kit generated.
-- [ ] Results appear in 4 tabs: tailored CV, cover letter, match score, interview prep (10 questions with natural, editable answers and key points).
+- [ ] Results appear in 4 tabs: tailored CV, cover letter, match score, interview prep (5 questions with natural, editable answers and key points).
 - [ ] Try all 3 tones: formal/friendly/confident.
 - [ ] Edit a tab and click “Save edits” → changes persist after refresh.
 - [ ] Copy tab works.
+- [ ] Download produces a `.txt` file; the CV download omits the “Gaps to address” note while the preview still shows it.
 - [ ] Dashboard lists past kits and “Tailor for another job” is available.
 - [ ] Delete a past kit → confirmation appears → it disappears and stays gone after refresh.
 - [ ] In-app **Feedback** opens from the dashboard/kit page, sends a note, and a row appears in Supabase `feedback`.

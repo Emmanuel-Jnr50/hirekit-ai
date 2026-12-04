@@ -11,7 +11,7 @@ It turns one CV plus one job posting into four things:
 1. A tailored CV
 2. A cover letter
 3. A match score with honest skill gaps
-4. Ten likely interview questions with natural answers
+4. Five likely interview questions with natural answers
 
 It never invents experience. Anything the job asks for that is missing from your
 CV is flagged as a gap instead.
@@ -33,7 +33,9 @@ CV is flagged as a gap instead.
 4. **Review all four tabs**: Tailored CV, Cover letter, Match score, Interview prep.
 5. **Edit something** (a CV line or an interview answer), click **Save edits**,
    then refresh to confirm it stuck.
-6. **Copy a tab** and paste it somewhere to check the formatting.
+6. **Copy a tab** and paste it somewhere to check the formatting. Then click
+   **Download** on the Tailored CV tab and confirm the downloaded `.txt` does not
+   include the “Gaps to address” note (it still appears in the app preview).
 7. **Delete a past kit** from the dashboard.
 8. **Tap the Feedback button** (bottom-right) and tell us what happened.
 

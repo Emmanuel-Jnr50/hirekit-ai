@@ -35,7 +35,8 @@ const KitResultSchema = z.object({
         outline: z.array(z.string()).default([]),
       }),
     )
-    .length(10),
+    .min(1)
+    .max(10),
 });
 
 function extractJsonObject(text: string): unknown {
@@ -61,7 +62,8 @@ Critical rules:
 - If the job asks for something missing from the CV, do NOT invent it. Put it in missing_skills and/or mention the gap honestly in cover_letter/interview outlines.
 - You may rewrite, reorder, and emphasize existing CV facts for relevance. You may infer likely soft skills only when strongly supported by CV evidence; otherwise omit.
 - Tailor to the job description keywords naturally.
-- If a gap matters, add a short "Gaps to address" line in tailored_cv and list 3–6 exact weak phrases from tailored_cv in cv_highlights with a short reason. Never wrap text in markers.
+- If a gap matters, add a short "Gaps to address" line in tailored_cv naming ONLY specific missing requirements from the job (e.g. a named tool, a domain of experience, an incomplete degree, a certification). Never use generic labels such as "experience", "education", "skills" or "projects" as the gap itself.
+- In cv_highlights, list 3–6 SHORT phrases copied verbatim from tailored_cv that pinpoint a real mismatch: a missing tool/technology, a missing type of experience, an unfinished qualification, or a missing certification. Each phrase should be 2–8 words, not a whole sentence, and its reason must name the specific job requirement that is missing. Never wrap text in markers.
 - Write interview answers as natural, first-person spoken answers (90–150 words each), not bullet lists. Mirror the vocabulary, seniority, and level of formality in the candidate CV. Use plain language and contractions where they sound natural. Ground every detail in the CV (employers, projects, tools, real outcomes). If a question touches a gap, answer honestly without inventing experience.
 - Keep output professional, specific, and concise.
 
@@ -72,10 +74,10 @@ Output shape:
   "match_score": number, // 0-100 integer
   "missing_skills": string[],
   "matched_skills": string[],
-  "cv_highlights": [{"text": string, "reason": string}], // exact phrases copied from tailored_cv
+  "cv_highlights": [{"text": string, "reason": string}], // short exact phrases copied from tailored_cv
   "interview_questions": [
     {"question": string, "answer": string, "outline": string[]}
-  ] // exactly 10
+  ] // exactly 5
 }`;
 
 export async function generateKitResult({
@@ -93,19 +95,19 @@ Tone for cover letter: ${tone}
 
 Return JSON with exactly this shape:
 {
-  "tailored_cv": "markdown CV tailored to job; include clear sections; rewrite bullets for impact but no invented facts; if a gap matters, add a short 'Gaps to address' note",
+  "tailored_cv": "markdown CV tailored to job; include clear sections; rewrite bullets for impact but no invented facts; if a gap matters, add a short 'Gaps to address' note naming only specific missing requirements",
   "cover_letter": "cover letter in selected tone; honest and specific; no fabricated experience",
   "match_score": 0,
   "missing_skills": ["..."],
   "matched_skills": ["..."],
-  "cv_highlights": [{"text": "exact weak phrase copied from tailored_cv", "reason": "why it is a gap"}], // max 6, only real gaps
+  "cv_highlights": [{"text": "short exact phrase copied from tailored_cv", "reason": "the specific job requirement missing here"}], // max 6, only real gaps
   "interview_questions": [
     {
       "question": "likely interviewer question",
       "answer": "natural first-person answer, 90-150 words, using specific CV facts and matching the candidate's style",
       "outline": ["short key point", "another key point"]
     }
-  ] // exactly 10 items
+  ] // exactly 5 items
 }
 
 Candidate CV (structured, source of truth):
@@ -120,7 +122,7 @@ ${jobDescription}
 
   let text: string;
   try {
-    text = await generateStructuredJSON({ system: SYSTEM_PROMPT, prompt, maxTokens: 7000 });
+    text = await generateStructuredJSON({ system: SYSTEM_PROMPT, prompt, maxTokens: 6000 });
   } catch (err) {
     if (err instanceof AIConfigError) throw err;
     throw err;
@@ -145,11 +147,24 @@ ${jobDescription}
   const uniq = (arr: string[]) => [...new Set(arr.map((s) => s.trim()).filter(Boolean))].slice(0, 30);
   const cvLower = data.tailored_cv.toLowerCase();
   const seenHighlights = new Set<string>();
+  // Generic section names are not useful highlights — only concrete mismatches are.
+  const genericLabel =
+    /^(?:job )?(?:roles?|experience|education|skill(?:s| level)?|projects?|qualifications?|summary|profile|background)$/i;
   const cv_highlights = data.cv_highlights
     .map((h) => ({ text: h.text.trim(), reason: h.reason?.trim() }))
     .filter((h) => {
       const key = h.text.toLowerCase();
-      if (!h.text || seenHighlights.has(key) || !cvLower.includes(key)) return false;
+      const words = h.text.split(/\s+/).filter(Boolean).length;
+      if (
+        !h.text ||
+        genericLabel.test(h.text) ||
+        words > 12 ||
+        h.text.length > 120 ||
+        seenHighlights.has(key) ||
+        !cvLower.includes(key)
+      ) {
+        return false;
+      }
       seenHighlights.add(key);
       return true;
     })
@@ -165,7 +180,7 @@ ${jobDescription}
     missing_skills: uniq(data.missing_skills),
     matched_skills: uniq(data.matched_skills),
     cv_highlights,
-    interview_questions: data.interview_questions.map((q) => ({
+    interview_questions: data.interview_questions.slice(0, 5).map((q) => ({
       question: q.question.trim(),
       answer: q.answer?.trim() || undefined,
       outline: q.outline.map((point) => point.trim()).filter(Boolean),

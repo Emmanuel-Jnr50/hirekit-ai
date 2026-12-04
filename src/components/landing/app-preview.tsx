@@ -111,7 +111,7 @@ export function AppPreview() {
               <span className="grid h-4 w-4 place-items-center rounded-full bg-ink text-volt-300">
                 <Check className="h-2.5 w-2.5" />
               </span>
-              10 interview answers
+              5 interview answers
             </span>
             <span className="rounded-full border border-silver-200 bg-white px-2 py-1">
               Tailored in 48s

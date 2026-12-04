@@ -21,7 +21,7 @@ const features = [
   {
     icon: Layers,
     title: 'Four assets, one pass',
-    body: 'A tailored CV, cover letter, match score and 10 interview Q&As from a single job posting.',
+    body: 'A tailored CV, cover letter, match score and 5 interview Q&As from a single job posting.',
   },
   {
     icon: Download,
