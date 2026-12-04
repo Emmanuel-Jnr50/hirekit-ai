@@ -59,6 +59,10 @@ const config: Config = {
           from: { opacity: '0', transform: 'translateY(6px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
         },
+        'fade-up': {
+          from: { opacity: '0', transform: 'translateY(14px)' },
+          to: { opacity: '1', transform: 'translateY(0)' },
+        },
         'float-slow': {
           '0%, 100%': { transform: 'translateY(-6px) rotate(-1.5deg)' },
           '50%': { transform: 'translateY(6px) rotate(-0.5deg)' },
@@ -66,6 +70,7 @@ const config: Config = {
       },
       animation: {
         'fade-in': 'fade-in 300ms ease-out both',
+        'fade-up': 'fade-up 650ms cubic-bezier(0.16, 1, 0.3, 1) both',
         'float-slow': 'float-slow 7s ease-in-out infinite',
       },
     },
