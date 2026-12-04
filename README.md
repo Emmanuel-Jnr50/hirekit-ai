@@ -101,6 +101,7 @@ The app is paywall-free during beta, so testers get full access. Before sending 
 4. Add the deployed origin to Supabase → Authentication → URL Configuration (Site URL + redirect URLs) and to Google OAuth authorized redirects if using Google sign-in.
 5. Confirm PostHog keys are set so `signup`, `cv_uploaded`, `kit_generated` and `feedback_submitted` land in your project.
 6. Read tester notes in Supabase → Table Editor → `feedback` (or from the PostHog event). The in-app **Feedback** button appears on the dashboard and every kit page.
+7. Share [docs/beta-testing.md](docs/beta-testing.md) with testers — it has the test flow, what to report, known limitations, and a copy-paste invite message.
 
 Notes:
 
