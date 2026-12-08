@@ -2,6 +2,15 @@
 
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import {
+  AlignmentType,
+  BorderStyle,
+  Document,
+  HeadingLevel,
+  Packer,
+  Paragraph,
+  TextRun,
+} from 'docx';
 import { ArrowLeft, Check, Copy, Download, Eye, Highlighter, Pencil, Save } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -223,12 +232,17 @@ function tabAsText(tab: Tab, result: KitResult): string {
     .join('\n\n');
 }
 
-function downloadFileName(tab: Tab, title: string): string {
-  const slug = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60);
+function downloadSlug(title: string): string {
+  return (
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'hirekit'
+  );
+}
+
+function downloadFileName(tab: Tab, title: string, extension: 'txt' | 'docx' = 'txt'): string {
   const suffix =
     tab === 'cv'
       ? 'cv'
@@ -237,7 +251,174 @@ function downloadFileName(tab: Tab, title: string): string {
         : tab === 'match'
           ? 'match-score'
           : 'interview-prep';
-  return `${slug || 'hirekit'}-${suffix}.txt`;
+  return `${downloadSlug(title)}-${suffix}.${extension}`;
+}
+
+type DocRun = { text: string; bold?: boolean; italics?: boolean; color?: string; size?: number; font?: string };
+
+function parseInlineRuns(text: string): DocRun[] {
+  const runs: DocRun[] = [];
+  const tokens = text.split(/(\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\`[^\`]+\`)/g).filter(Boolean);
+  for (const token of tokens) {
+    if (token.startsWith('**') && token.endsWith('**')) {
+      runs.push({ text: token.slice(2, -2), bold: true });
+    } else if (token.startsWith('__') && token.endsWith('__')) {
+      runs.push({ text: token.slice(2, -2), bold: true });
+    } else if ((token.startsWith('*') && token.endsWith('*')) || (token.startsWith('_') && token.endsWith('_'))) {
+      runs.push({ text: token.slice(1, -1), italics: true });
+    } else if (token.startsWith('`') && token.endsWith('`')) {
+      runs.push({ text: token.slice(1, -1), font: 'Consolas' });
+    } else {
+      runs.push({ text: token });
+    }
+  }
+  return runs.length ? runs : [{ text }];
+}
+
+function toDocParagraphs(
+  text: string,
+  opts: { font: string; size: number; color: string; accent: string },
+): Paragraph[] {
+  const blocks = parseCvDocument(stripGapSection(stripLegacyMarkers(text)));
+  const paragraphs: Paragraph[] = [];
+
+  const pushRuns = (runs: DocRun[], spacing?: { before?: number; after?: number; line?: number }) => {
+    paragraphs.push(
+      new Paragraph({
+        spacing: { after: 120, line: 276, ...(spacing ?? {}) },
+        children: runs.map(
+          (r) =>
+            new TextRun({
+              text: r.text,
+              font: r.font ?? opts.font,
+              size: r.size ?? opts.size,
+              color: r.color ?? opts.color,
+              bold: r.bold,
+              italics: r.italics,
+            }),
+        ),
+      }),
+    );
+  };
+
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+    if (block.type === 'heading') {
+      const level = Math.min(block.level, 3);
+      const isName = i === 0 && level === 1;
+      const isSection = level === 2;
+      const run: DocRun = {
+        text: cleanMarkdown(block.text),
+        bold: true,
+        size: isName ? 36 : level === 1 ? 30 : level === 2 ? 24 : 22,
+        color: opts.color,
+      };
+      paragraphs.push(
+        new Paragraph({
+          heading: level === 1 ? HeadingLevel.HEADING_1 : level === 2 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3,
+          spacing: { before: isName ? 0 : 200, after: isSection ? 80 : 120, line: 276 },
+          border: isSection
+            ? { bottom: { color: opts.accent, size: 10, space: 6, style: BorderStyle.SINGLE } }
+            : undefined,
+          children: [
+            new TextRun({
+              text: run.text,
+              bold: true,
+              font: opts.font,
+              size: run.size,
+              color: run.color,
+              allCaps: isSection,
+              characterSpacing: isSection ? 20 : undefined,
+            }),
+          ],
+        }),
+      );
+      continue;
+    }
+
+    if (block.type === 'list') {
+      block.items.forEach((item, idx) => {
+        paragraphs.push(
+          new Paragraph({
+            spacing: { after: 60, line: 276 },
+            ...(block.ordered
+              ? { numbering: { reference: 'cv-numbered', level: 0 } }
+              : { bullet: { level: 0 } }),
+            children: parseInlineRuns(item).map(
+              (r) =>
+                new TextRun({
+                  text: r.text,
+                  font: r.font ?? opts.font,
+                  size: r.size ?? opts.size,
+                  color: r.color ?? opts.color,
+                  bold: r.bold,
+                  italics: r.italics,
+                }),
+            ),
+          }),
+        );
+        if (block.ordered && idx === block.items.length - 1) {
+          // spacing after list handled by paragraph spacing
+        }
+      });
+      continue;
+    }
+
+    // paragraph (may contain line breaks)
+    const lines = block.text.split('\n');
+    lines.forEach((line, li) => {
+      pushRuns(parseInlineRuns(line), li > 0 ? { after: 40, line: 276 } : undefined);
+    });
+  }
+
+  return paragraphs.length
+    ? paragraphs
+    : [new Paragraph({ children: [new TextRun({ text: '', font: opts.font, size: opts.size })] })];
+}
+
+async function downloadDocx(text: string, fileName: string) {
+  const doc = new Document({
+    styles: {
+      default: {
+        document: {
+          run: { font: 'Calibri', size: 22, color: '14150F' },
+          paragraph: { spacing: { line: 276 } },
+        },
+      },
+    },
+    numbering: {
+      config: [
+        {
+          reference: 'cv-numbered',
+          levels: [
+            {
+              level: 0,
+              format: 'decimal',
+              text: '%1.',
+              alignment: AlignmentType.START,
+              style: { paragraph: { indent: { left: 720, hanging: 360 } } },
+            },
+          ],
+        },
+      ],
+    },
+    sections: [
+      {
+        properties: { page: { margin: { top: 1080, right: 1080, bottom: 1080, left: 1080 } } },
+        children: toDocParagraphs(text, { font: 'Calibri', size: 22, color: '14150F', accent: 'C2E800' }),
+      },
+    ],
+  });
+
+  const blob = await Packer.toBlob(doc);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 function renderEmphasis(text: string, keyPrefix: string): ReactNode[] {
@@ -464,14 +645,19 @@ export function KitView({ kit }: { kit: Kit }) {
     setTimeout(() => setCopied(false), 1500);
   }
 
-  function downloadCurrent() {
-    // The gap note stays visible in the app but is omitted from the export.
-    const text = toPlainText(tabAsText(tab, result));
+  async function downloadCurrent() {
+    // The gap note stays visible in the app but is omitted from exported files.
+    const raw = tabAsText(tab, result);
+    if (tab === 'cv') {
+      await downloadDocx(raw, downloadFileName(tab, kit.title, 'docx'));
+      return;
+    }
+    const text = toPlainText(raw);
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = downloadFileName(tab, kit.title);
+    link.download = downloadFileName(tab, kit.title, 'txt');
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -539,8 +725,14 @@ export function KitView({ kit }: { kit: Kit }) {
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
             {copied ? 'Copied' : 'Copy'}
           </Button>
-          <Button variant="outline" onClick={downloadCurrent} type="button" className="sm:flex-none">
-            <Download className="h-4 w-4" /> Download
+          <Button
+            variant="outline"
+            onClick={() => { void downloadCurrent(); }}
+            type="button"
+            className="sm:flex-none"
+            title={tab === 'cv' ? 'Download as Word (.docx)' : 'Download as text (.txt)'}
+          >
+            <Download className="h-4 w-4" /> {tab === 'cv' ? 'Download CV' : 'Download'}
           </Button>
           <Button
             onClick={save}
@@ -586,7 +778,7 @@ export function KitView({ kit }: { kit: Kit }) {
                 <p className="mt-1.5 max-w-xl text-sm text-ink-soft">
                   {editingCv
                     ? 'Edit freely — nothing changes until you press Save edits.'
-                    : 'Accent highlights mark skills or gaps the job asked for that are weak in this CV.'}
+                    : 'Accent highlights mark skills or gaps the job asked for that are weak in this CV. Download exports the CV as a Word document.'}
                 </p>
               </div>
 
