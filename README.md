@@ -64,7 +64,7 @@ Copy `.env.example` to `.env.local` and fill it in. Server-only keys never reach
 | `ANTHROPIC_API_KEY` | Required when `AI_PROVIDER=anthropic` |
 | `ANTHROPIC_MODEL` | Optional Anthropic model override |
 | `GEMINI_API_KEY` | Required when `AI_PROVIDER=gemini` |
-| `GEMINI_MODEL` | Optional Gemini model override (default `gemini-3.8-flash`) |
+| `GEMINI_MODEL` | Optional Gemini model override (must be a valid model ID; default `gemini-2.0-flash`) |
 | `GEMINI_FALLBACK_MODEL` | Optional second Gemini model to try if the primary is overloaded |
 | `JINA_READER_URL` | Job-post reader base URL (defaults to `https://r.jina.ai/`) |
 | `JINA_API_KEY` | Optional Jina key for higher reader limits |

@@ -17,9 +17,25 @@ export class AIConfigError extends Error {
 
 type RetryableError = Error & { status?: number; code?: string | number };
 
+function getErrorStatus(error: unknown): number | undefined {
+  const err = error as RetryableError & { response?: { status?: number } };
+  const status = err?.status ?? err?.response?.status;
+  return typeof status === 'number' ? status : undefined;
+}
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === 'string') return error;
+  try {
+    return JSON.stringify(error);
+  } catch {
+    return 'Unknown AI error';
+  }
+}
+
 function isRetryableAIServiceError(error: unknown): boolean {
+  const status = getErrorStatus(error);
   const err = error as RetryableError;
-  const status = err?.status;
   const code = err?.code;
   return (
     status === 429 ||
@@ -60,7 +76,8 @@ export function getAIProvider(): AIProvider {
 
 function getModel(provider: AIProvider): string {
   if (provider === 'gemini') {
-    return optionalEnv('GEMINI_MODEL') ?? 'gemini-3.8-flash';
+    // Default to a broadly available Gemini Flash model; override via GEMINI_MODEL.
+    return optionalEnv('GEMINI_MODEL') ?? 'gemini-2.0-flash';
   }
   return optionalEnv('ANTHROPIC_MODEL') ?? 'claude-sonnet-4-20250514';
 }
@@ -115,10 +132,30 @@ export async function generateStructuredJSON<T>({
         return await generateGeminiJSON(apiKey, candidate, system, prompt, maxTokens);
       } catch (error) {
         lastError = error;
-        if (!isRetryableAIServiceError(error)) throw error;
+        const status = getErrorStatus(error);
+        const message = getErrorMessage(error);
+        // Wrong model name / bad config is common in deployment; surface clearly.
+        if (status === 400 || status === 401 || status === 403 || status === 404) {
+          throw new AIConfigError(
+            `Gemini request failed for model "${candidate}" (${status ?? 'error'}): ${message}. Check GEMINI_API_KEY and GEMINI_MODEL in your deployment environment.`,
+            502,
+          );
+        }
+        if (!isRetryableAIServiceError(error)) {
+          throw new AIConfigError(
+            `Gemini request failed: ${message}`,
+            502,
+          );
+        }
       }
     }
-    throw lastError;
+
+    const status = getErrorStatus(lastError);
+    const message = getErrorMessage(lastError);
+    if (status === 429 || status === 503) {
+      throw new AIConfigError('The AI service is temporarily busy. Please wait a moment and try again.', 503);
+    }
+    throw new AIConfigError(`Gemini request failed: ${message}`, 502);
   }
 
   const apiKey = requireEnv('ANTHROPIC_API_KEY');

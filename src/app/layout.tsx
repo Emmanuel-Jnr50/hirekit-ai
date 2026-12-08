@@ -25,7 +25,11 @@ export const metadata: Metadata = {
   description:
     'Tailor your CV, write a cover letter, score your match and prepare for interviews in minutes.',
   applicationName: 'HireKit',
-  icons: { icon: '/icon.svg' },
+  icons: {
+    icon: [{ url: '/icon.png', type: 'image/png' }],
+    apple: [{ url: '/apple-icon.png', type: 'image/png' }],
+    shortcut: ['/icon.png'],
+  },
 };
 
 export const viewport: Viewport = {

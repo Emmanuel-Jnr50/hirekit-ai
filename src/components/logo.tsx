@@ -1,5 +1,5 @@
+import Image from 'next/image';
 import Link from 'next/link';
-import { Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function Logo({
@@ -14,11 +14,17 @@ export function Logo({
   return (
     <Link
       href={href}
-      className={cn('flex items-center gap-2.5 font-semibold tracking-tight text-ink', className)}
+      aria-label="HireKit home"
+      className={cn('inline-flex items-center gap-2.5 font-semibold tracking-tight text-ink', className)}
     >
-      <span className="grid h-9 w-9 place-items-center rounded-2xl bg-ink text-volt-300 shadow-sm">
-        <Sparkles className="h-4 w-4" />
-      </span>
+      <Image
+        src="/brand/hirekit-logo.png"
+        alt=""
+        width={36}
+        height={36}
+        priority
+        className="h-9 w-9 rounded-xl object-contain"
+      />
       <span className="text-[17px] leading-none">
         HireKit
         {!compact && (

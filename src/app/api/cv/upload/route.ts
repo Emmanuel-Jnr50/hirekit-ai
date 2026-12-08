@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
 import { ANALYTICS_EVENTS } from '@/lib/analytics/events';
 import { captureServerEvent } from '@/lib/analytics/server';
 import { AIConfigError } from '@/lib/ai/provider';
@@ -11,6 +11,13 @@ export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 const MAX_UPLOADS_PER_HOUR = 10;
+const MAX_FILE_BYTES = 4 * 1024 * 1024; // keep under Vercel request body limits
+
+function isMissingBucketError(error: unknown) {
+  const e = error as { message?: string; statusCode?: string | number; error?: string };
+  const msg = `${e?.message ?? ''} ${e?.error ?? ''}`.toLowerCase();
+  return e?.statusCode === '404' || e?.statusCode === 404 || msg.includes('bucket not found') || msg.includes('not found');
+}
 
 function getFileExtension(name: string) {
   const lower = name.toLowerCase();
@@ -30,10 +37,24 @@ export async function POST(request: Request) {
   }
 
   try {
-    const formData = await request.formData();
+    let formData: FormData;
+    try {
+      formData = await request.formData();
+    } catch {
+      return NextResponse.json(
+        { error: 'Could not read the uploaded file. Please use a PDF/DOCX under 4MB and try again.' },
+        { status: 400 },
+      );
+    }
     const file = formData.get('file');
     if (!(file instanceof File)) {
       return NextResponse.json({ error: 'Please choose a CV file.' }, { status: 400 });
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      return NextResponse.json(
+        { error: 'CV file is too large. Maximum size is 4MB. Export a smaller PDF/DOCX and try again.' },
+        { status: 413 },
+      );
     }
 
     const { data: allowed, error: rateError } = await supabase.rpc('check_rate_limit', {
@@ -61,18 +82,26 @@ export async function POST(request: Request) {
     const ext = getFileExtension(file.name);
     const path = `${user.id}/${Date.now()}.${ext}`;
 
+    // Ensure the storage bucket exists. If it's missing in production, attempt to
+    // create it with the service role so uploads don't fail for all users.
     const { data: bucket, error: bucketError } = await admin.storage.getBucket('cvs');
     if (bucketError || !bucket) {
-      console.error('Storage bucket lookup failed', bucketError);
-      return NextResponse.json(
-        {
-          error:
-            process.env.NODE_ENV === 'development' && bucketError
-              ? `Storage bucket "cvs" is unavailable: ${bucketError.message}`
-              : 'Storage bucket "cvs" not found. Create a private bucket named cvs in Supabase Storage.',
-        },
-        { status: 500 },
-      );
+      if (!bucketError || isMissingBucketError(bucketError)) {
+        const { error: createError } = await admin.storage.createBucket('cvs', {
+          public: false,
+          fileSizeLimit: '4MB',
+          allowedMimeTypes: [
+            'application/pdf',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          ],
+        });
+        if (createError && !isMissingBucketError(createError) && !`${createError.message}`.toLowerCase().includes('already exists')) {
+          console.error('Storage bucket create failed', createError);
+        }
+      } else {
+        // Non-"missing" lookup errors (permissions/network) — log but still try upload.
+        console.error('Storage bucket lookup failed', bucketError);
+      }
     }
 
     const { error: uploadError } = await admin.storage.from('cvs').upload(path, file, {
@@ -81,17 +110,16 @@ export async function POST(request: Request) {
       cacheControl: '3600',
     });
 
+    // If file storage fails (e.g. bucket missing/misconfigured), still save the
+    // parsed CV data so users are not blocked from generating kits.
+    let storedFilePath: string | null = path;
+    let storageWarning: string | null = null;
     if (uploadError) {
       console.error('CV upload failed', uploadError);
-      return NextResponse.json(
-        {
-          error:
-            process.env.NODE_ENV === 'development'
-              ? `Could not store your CV file: ${uploadError.message}`
-              : 'Could not store your CV file. Please try again.',
-        },
-        { status: 500 },
-      );
+      storedFilePath = null;
+      storageWarning = isMissingBucketError(uploadError)
+        ? 'CV parsed, but file storage is not set up (Supabase bucket "cvs" missing). Your parsed CV was saved; ask the admin to create a private "cvs" bucket.'
+        : 'CV parsed, but the original file could not be stored. Your parsed CV was saved and you can still generate kits.';
     }
 
     // Best-effort cleanup of previous file after successful upload.
@@ -101,19 +129,21 @@ export async function POST(request: Request) {
       .eq('id', user.id)
       .maybeSingle();
 
-    if (existingProfile?.cv_file_path && existingProfile.cv_file_path !== path) {
+    if (storedFilePath && existingProfile?.cv_file_path && existingProfile.cv_file_path !== storedFilePath) {
       await admin.storage.from('cvs').remove([existingProfile.cv_file_path]).catch(() => undefined);
     }
 
     const now = new Date().toISOString();
+    const profileUpdate = {
+      cv_file_name: file.name,
+      cv_data: parsed as unknown as import('@/types/database').Json,
+      cv_parsed_at: now,
+      ...(storedFilePath ? { cv_file_path: storedFilePath } : {}),
+    };
+
     const { error: updateError } = await admin
       .from('profiles')
-      .update({
-        cv_file_path: path,
-        cv_file_name: file.name,
-        cv_data: parsed as unknown as import('@/types/database').Json,
-        cv_parsed_at: now,
-      })
+      .update(profileUpdate)
       .eq('id', user.id);
 
     if (updateError) {
@@ -126,6 +156,7 @@ export async function POST(request: Request) {
       file_size: file.size,
       skills_count: parsed.skills.length,
       experience_count: parsed.experience.length,
+      file_stored: Boolean(storedFilePath),
     });
 
     return NextResponse.json({
@@ -133,6 +164,7 @@ export async function POST(request: Request) {
       cv: parsed,
       fileName: file.name,
       parsedAt: now,
+      warning: storageWarning,
     });
   } catch (err) {
     if (err instanceof CVExtractionError || err instanceof AIConfigError) {
@@ -143,10 +175,18 @@ export async function POST(request: Request) {
       typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number'
         ? err.status
         : 500;
+    const message = err instanceof Error ? err.message : '';
+    const isMissingEnv = message.includes('Missing required environment variable');
     const friendly =
       status === 503 || status === 429
         ? 'The AI service is temporarily busy. Please wait a moment and try again.'
-        : 'Something went wrong while processing your CV. Please try again.';
+        : status === 413
+          ? 'This CV file is too large. Please upload a PDF/DOCX under 4MB.'
+          : isMissingEnv
+            ? 'The server is missing a required configuration value. Please contact support.'
+            : process.env.NODE_ENV === 'development' && message
+              ? `CV processing failed: ${message}`
+              : 'Something went wrong while processing your CV. Please try again.';
     return NextResponse.json({ error: friendly }, { status: status >= 500 ? 502 : status });
   }
 }

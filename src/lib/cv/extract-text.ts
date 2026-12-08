@@ -3,7 +3,8 @@ import 'server-only';
 import mammoth from 'mammoth';
 import { extractText } from 'unpdf';
 
-const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5MB
+// Keep under Vercel's serverless request body limit (~4.5MB) with headroom.
+const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4MB
 const MAX_TEXT_CHARS = 40_000;
 
 export class CVExtractionError extends Error {
@@ -20,7 +21,7 @@ export function validateCVFile(file: File) {
     throw new CVExtractionError('Please choose a CV file.');
   }
   if (file.size > MAX_FILE_BYTES) {
-    throw new CVExtractionError('CV file is too large. Maximum size is 5MB.');
+    throw new CVExtractionError('CV file is too large. Maximum size is 4MB.');
   }
 
   const name = file.name.toLowerCase();

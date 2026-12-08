@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
@@ -60,6 +60,10 @@ export function UploadCVCard({ initialCV, fileName, parsedAt }: UploadCVCardProp
       setError('Choose a PDF or DOCX file first.');
       return;
     }
+    if (file.size > 4 * 1024 * 1024) {
+      setError('This file is too large (max 4MB). Export a smaller PDF or DOCX and try again.');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -67,25 +71,47 @@ export function UploadCVCard({ initialCV, fileName, parsedAt }: UploadCVCardProp
       form.append('file', file);
 
       const res = await fetch('/api/cv/upload', { method: 'POST', body: form });
-      const data = (await res.json().catch(() => ({}))) as {
+      const raw = await res.text();
+      let data: {
         error?: string;
+        warning?: string | null;
         cv?: ParsedCV;
         fileName?: string;
         parsedAt?: string;
-      };
+      } = {};
+      try {
+        data = raw ? (JSON.parse(raw) as typeof data) : {};
+      } catch {
+        // Non-JSON response (e.g. platform error page / body-size limit).
+        if (!res.ok) {
+          throw new Error(
+            res.status === 413
+              ? 'This file is too large to upload. Please use a PDF/DOCX under 4MB.'
+              : `Upload failed (${res.status}). Please try again, or use a smaller PDF/DOCX under 4MB.`,
+          );
+        }
+      }
 
       if (!res.ok) {
-        throw new Error(data.error || 'Upload failed.');
+        throw new Error(data.error || `Upload failed (${res.status}). Please try again.`);
       }
 
       setCv(data.cv ?? null);
       setCurrentFileName(data.fileName ?? file.name);
       setCurrentParsedAt(data.parsedAt ?? new Date().toISOString());
       setFile(null);
-      setSuccess('CV uploaded and parsed. We’ll use this for your next kit.');
+      setSuccess(data.warning || 'CV uploaded and parsed. We’ll use this for your next kit.');
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed.');
+      if (err instanceof TypeError) {
+        // Browser network error ("Failed to fetch") — common causes: connection drop,
+        // file too large for the platform limit, or request timeout.
+        setError(
+          'Could not reach the server. Check your connection and try again. If it keeps happening, use a smaller PDF/DOCX (under 4MB).',
+        );
+      } else {
+        setError(err instanceof Error ? err.message : 'Upload failed. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -107,7 +133,7 @@ export function UploadCVCard({ initialCV, fileName, parsedAt }: UploadCVCardProp
             {cv ? 'CV ready for tailoring' : 'Upload your CV'}
           </h2>
           <p className="mt-1 text-sm leading-6 text-ink-soft">
-            Upload once. We extract structured data and save it to your profile. PDF or DOCX, max 5MB.
+            Upload once. We extract structured data and save it to your profile. PDF or DOCX, max 4MB.
           </p>
         </div>
         {cv && (

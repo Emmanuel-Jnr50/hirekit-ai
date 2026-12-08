@@ -1,7 +1,7 @@
-# HireKit beta tester guide
+﻿# HireKit beta tester guide
 
 Thanks for testing HireKit. The goal is simple: find out whether the core flow
-(upload a CV → paste a job → get a useful kit) actually works for real people
+(upload a CV â†’ paste a job â†’ get a useful kit) actually works for real people
 before we add payments.
 
 ## What HireKit does
@@ -18,9 +18,9 @@ CV is flagged as a gap instead.
 
 ## Before you start
 
-- Use a real CV (PDF or DOCX, max 5MB).
+- Use a real CV (PDF or DOCX, max 4MB).
 - Pick one real job you would actually apply to.
-- Set aside 10–15 minutes.
+- Set aside 10â€“15 minutes.
 
 ## Try this flow
 
@@ -35,7 +35,7 @@ CV is flagged as a gap instead.
    then refresh to confirm it stuck.
 6. **Copy a tab** and paste it somewhere to check the formatting. Then click
    **Download** on the Tailored CV tab and confirm the downloaded `.txt` does not
-   include the “Gaps to address” note (it still appears in the app preview).
+   include the â€œGaps to addressâ€ note (it still appears in the app preview).
 7. **Delete a past kit** from the dashboard.
 8. **Tap the Feedback button** (bottom-right) and tell us what happened.
 
@@ -48,10 +48,10 @@ CV is flagged as a gap instead.
 
 ## Known limitations
 
-- Some large boards (Indeed, Glassdoor, Workday) block automated reading — use
+- Some large boards (Indeed, Glassdoor, Workday) block automated reading â€” use
   **Paste description** for those.
-- Generation can take up to about a minute. The button shows “Writing your kit…”.
-- During beta there is no paywall and no card. The dashboard shows “Unlimited”.
+- Generation can take up to about a minute. The button shows â€œWriting your kitâ€¦â€.
+- During beta there is no paywall and no card. The dashboard shows â€œUnlimitedâ€.
 - Anti-abuse limits: 10 kits/hour, 10 CV uploads/hour, 30 job-link checks/hour.
 
 ## Privacy
@@ -63,7 +63,7 @@ CV is flagged as a gap instead.
 
 ## Short invite message you can copy
 
-> I’m testing a small tool that turns one CV + one job posting into a tailored
+> Iâ€™m testing a small tool that turns one CV + one job posting into a tailored
 > CV, cover letter, match score and interview prep. Could you try it with a real
-> job you’re interested in? It takes ~10 minutes, it’s free during beta, and
-> there’s a Feedback button in the app. Link: <your deployment URL>
+> job youâ€™re interested in? It takes ~10 minutes, itâ€™s free during beta, and
+> thereâ€™s a Feedback button in the app. Link: <your deployment URL>
