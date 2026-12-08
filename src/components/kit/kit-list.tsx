@@ -18,6 +18,39 @@ function formatDate(value: string | null) {
   return new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(value));
 }
 
+function MatchMeter({ score }: { score: number | null }) {
+  const value = typeof score === 'number' ? Math.max(0, Math.min(100, Math.round(score))) : null;
+
+  return (
+    <div
+      className="group/meter relative h-7 w-[92px] shrink-0 overflow-hidden rounded-full border border-volt-300/60 bg-silver-100 shadow-[inset_0_1px_2px_rgba(20,21,15,0.06)]"
+      role="meter"
+      aria-label="Match score"
+      aria-valuenow={value ?? undefined}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      title={value === null ? 'Match score not available' : `Match score: ${value} out of 100`}
+    >
+      {value !== null && (
+        <div
+          className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-volt-200 via-volt-300 to-volt-400 transition-[width] duration-500"
+          style={{ width: `${value}%` }}
+        >
+          <span
+            aria-hidden="true"
+            className="absolute inset-x-1 top-0.5 h-px rounded-full bg-white/70"
+          />
+        </div>
+      )}
+      <div className="absolute inset-0 flex items-center justify-center">
+        <span className="rounded-full px-1.5 text-[11px] font-bold tabular-nums tracking-tight text-ink drop-shadow-[0_1px_0_rgba(255,255,255,0.8)]">
+          {value ?? '—'}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function KitList({ initialKits }: { initialKits: KitSummary[] }) {
   const router = useRouter();
   const [kits, setKits] = useState(initialKits);
@@ -66,19 +99,28 @@ export function KitList({ initialKits }: { initialKits: KitSummary[] }) {
               className="group px-4 py-4 transition-colors hover:bg-silver-50 sm:px-5"
             >
               <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <Link
                     href={`/kit/${kit.id}`}
                     className="block truncate text-sm font-semibold tracking-tight hover:text-volt-700"
                   >
                     {kit.title}
                   </Link>
-                  <p className="mt-0.5 text-xs text-ink-faint">
-                    {formatDate(kit.created_at)} · {kit.status} · Match {kit.match_score ?? '—'}
-                  </p>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                    <p className="text-xs text-ink-faint">
+                      {formatDate(kit.created_at)} · <span className="capitalize">{kit.status}</span>
+                    </p>
+                    <span className="hidden h-1 w-1 rounded-full bg-silver-300 sm:inline-block" aria-hidden="true" />
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-faint">
+                        Match
+                      </span>
+                      <MatchMeter score={kit.match_score} />
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1.5 self-start sm:self-center">
                   <Link
                     href={`/kit/${kit.id}`}
                     aria-label={`Open ${kit.title}`}
